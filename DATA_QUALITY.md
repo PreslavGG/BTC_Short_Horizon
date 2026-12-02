@@ -18,6 +18,13 @@ Gap = no spot (or perp) quote for more than 5 s. Status as of 2026-12-02 10:13 U
 - Delay outside gaps: perp quote latency p50 128 ms, p99 2.1 s (2 Dec). Quotes older than 2 s are treated as gaps and their grid points are dropped.
 - No crossed books, zero or negative prices, or duplicate update/trade IDs.
 
+## Outage 2: laptop lid closed (2026-12-02, 10:39-12:15 UTC)
+Lid closed for university and lunch, so the Mac slept. About 91 min of data lost across 9 gaps over 1 min (longest 26 min).
+- The process survived. On each wake the network was not yet up (DNS `gaierror` on every reconnect attempt, backoff 1-30 s), and the collector reconnected by itself at 12:15:25 UTC. No restart was needed.
+- Short windows of data between the gaps come from brief wake-ups.
+- Grid points inside these gaps are dropped by the 2 s stale-quote rule.
+- The tables above predate this outage (as of 10:13 UTC) and are not updated.
+
 ## Archived test capture (`data_archive_2026-12-01_aborted/`, not committed)
 First attempt, 2026-12-01 15:22–17:51 UTC, used only to test the pipeline. Usable time about 0.64 h out of 2.5 h:
 - 10 min stall (15:34 UTC): phone hotspot dropped and the collector did not recover (fixed with a watchdog in `run.sh`).
