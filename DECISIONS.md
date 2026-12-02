@@ -28,3 +28,13 @@
 - **Holdout:** frozen by timestamp (`research/holdout.json`, `python -m research.freeze`), fixed once, with `dev_only` dropping rows within 30 s of the boundary. `holdout_slice` refuses to run twice. The live capture is not modelled until the boundary is frozen. The pipeline was developed and tested on the archived capture only (`--test-data`).
 - **Leak check on the test capture:** baseline 5 s IC was 0.21, above the brief's 0.1 alert level. Queue imbalance drives it (univariate IC 0.28). Delaying all features by 1 s drops the IC to 0.05, and a deliberate future-feature placebo gives 0.996, so the boundary holds. I read the effect as real but very short-lived (it is a latency question), on only ~40 min of data. To be re-examined on the full data.
 - **Honesty note:** I ran the model on the test capture *before* committing the research question. The test data is separate from the live capture, so the live holdout was not touched. The git history will show nothing committed yet.
+
+## 4. Collector refactor (2026-12-02)
+Done while the capture was running: tested beside the live process in a scratch directory, then swapped in with a graceful stop (13 s gap, logged in DATA_QUALITY.md).
+- **Simplified `ws.py`:** the manual `recv` task and polling loop became `wait_for(ws.recv(), STALE_SECONDS)`. Per-connection state became a `Connection` dataclass whose URLs rotate after failures, replacing the mirror toggle. Parsing moved into a pure `parse.py`, display and counters into `monitor.py`.
+- **Fixed a silent failure mode:** a failed disk write used to kill the flush loop without any alert while the buffer grew. Writes are now per hour-file, failures are logged, and the rows are re-queued and retried.
+- **Malformed messages** are counted and skipped instead of dropping the connection.
+- **Small-files problem:** the 30 s flush produced about 2,000 part files per stream per day. `collector.compact` merges finished hours into one sorted file, with de-duplication so a crash mid-merge cannot double-count. Verified on the real capture: content hash identical before and after, 8,236 files down to 237.
+- **Tests (9):** parsing, hour partitioning, write-failure retry, compaction, URL rotation, reconnect after a server-side drop, and stale-stream detection (both against a local websocket server).
+- **Wedge watchdog** raised from 120 s to 180 s so a short network blip does not trigger a restart.
+- Rejected: moving to Rust or C++ (the bottleneck is the network, not the code), and a separate process for parsing (single-event-loop cost is about 1 ms per second of data).

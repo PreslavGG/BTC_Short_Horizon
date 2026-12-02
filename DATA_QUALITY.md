@@ -25,6 +25,9 @@ Lid closed for university and lunch, so the Mac slept. About 91 min of data lost
 - Grid points inside these gaps are dropped by the 2 s stale-quote rule.
 - The tables above predate this outage (as of 10:13 UTC) and are not updated.
 
+## Collector swap (2026-12-02, 12:30:44-12:30:57 UTC)
+13 s gap while the refactored collector replaced the old one (graceful stop, immediate restart). Both versions produce identical schemas, and rows overlap one-to-one in a 45 s side-by-side test.
+
 ## Archived test capture (`data_archive_2026-12-01_aborted/`, not committed)
 First attempt, 2026-12-01 15:22–17:51 UTC, used only to test the pipeline. Usable time about 0.64 h out of 2.5 h:
 - 10 min stall (15:34 UTC): phone hotspot dropped and the collector did not recover (fixed with a watchdog in `run.sh`).
