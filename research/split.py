@@ -42,3 +42,8 @@ def holdout_slice(df: pd.DataFrame, boundary: pd.Timestamp, confirm: str, log=HO
     Path(log).write_text(json.dumps({"evaluated_at": str(pd.Timestamp.now(tz='UTC')),
                                      "boundary": str(boundary)}))
     return df[df.index >= boundary]
+
+
+def demo_boundary(df: pd.DataFrame, frac_dev: float = 0.8) -> pd.Timestamp:
+    """Demo/test captures only: a throw-away boundary at 80% of the sample's own span."""
+    return df.index[0] + (df.index[-1] - df.index[0]) * frac_dev

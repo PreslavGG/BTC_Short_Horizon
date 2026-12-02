@@ -10,10 +10,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from . import data, grid, split, evaluate as ev
-
-QUESTION = ["r1", "r5", "r30"]  # trailing moves only: the research question
-BASELINE = grid.BASE_COLS
+from . import analysis, data, grid, split, evaluate as ev
 
 
 def main():
@@ -31,26 +28,17 @@ def main():
 
     boundary = split.load_boundary()
     if a.test_data:
-        boundary = df.index[0] + (df.index[-1] - df.index[0]) * 0.8
+        boundary = split.demo_boundary(df)
     elif boundary is None:
         raise SystemExit("no frozen holdout boundary: run `python -m research.freeze` first (see split.py)")
     dev = split.dev_only(df, boundary)
     print(f"dev rows {len(dev):,} of {len(df):,}; boundary {boundary}")
 
-    res = {}
+    summary, folds = analysis.model_table(dev)
+    print(summary[["h", "model", "n", "r2_zero", "ic", "ic_lo", "ic_hi", "dir_acc", "n_dir", "rmse", "zero_share"]]
+          .round(4).to_string(index=False))
+    res = {"models": summary.to_dict("records"), "folds": folds.astype(str).to_dict("records")}
     for h in grid.HORIZONS:
-        for name, feats in (("question(r1,r5,r30)", QUESTION), ("baseline(all)", BASELINE)):
-            d, y, p, folds = ev.cv_predict(dev, feats, h)
-            if len(y) == 0:
-                print(f"h={h}s {name}: not enough data for CV folds"); continue
-            m = ev.metrics(y, p, ev.THETA[h])
-            lo, hi = ev.block_bootstrap(lambda a_, b_: np.corrcoef(a_, b_)[0, 1], [y, p], block=3 * h)
-            m["ic_ci"] = (lo, hi)
-            res[f"h{h}/{name}"] = {"overall": m, "folds": folds.drop(columns="start").round(4).to_dict("records")}
-            print(f"h={h:>2}s {name:20} n={m['n']:>7,} R2_0={m['r2_zero']:+.5f} IC={m['ic']:+.4f} "
-                  f"[{lo:+.3f},{hi:+.3f}] dir@|y|>{ev.THETA[h]}bp={m['dir_acc']:.3f} (n={m['n_dir']}) "
-                  f"rmse={m['rmse']:.3f}bp zero_share={m['zero_share']:.2f}")
-        # research question: sign persistence
         d = dev.dropna(subset=[f"r{h}", f"y{h}"])
         tab = ev.momentum_table(d[f"r{h}"].to_numpy(), d[f"y{h}"].to_numpy(), h)
         res[f"h{h}/momentum_table"] = tab.to_dict("records")
