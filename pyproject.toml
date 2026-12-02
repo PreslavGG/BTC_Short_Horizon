@@ -1,0 +1,12 @@
+[project]
+name = "raven-btc"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "websockets>=13",
+  "pyarrow>=17",
+  "rich>=13",
+  "pandas>=2.2",
+  "matplotlib>=3.9",
+  "scikit-learn>=1.5",
+]
