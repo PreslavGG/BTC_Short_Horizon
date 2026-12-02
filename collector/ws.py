@@ -1,97 +1,70 @@
-"""One resilient websocket connection: reconnect, watchdog, receive-time stamping."""
-import asyncio, json, time
+"""One resilient websocket connection: reconnect with backoff, stale detection, receive-time stamping."""
+import asyncio, logging, time
+
 import websockets
 
 from . import config
+from .config import Connection
+from .monitor import Stats
+from .parse import parse
 from .writer import ParquetWriter
 
-
-class State:
-    """Shared live state for display and stale detection."""
-    def __init__(self):
-        self.count: dict[str, int] = {}
-        self.last_seen: dict[str, float] = {}
-        self.top: dict[str, tuple] = {}      # venue -> (bid, bid_qty, ask, ask_qty)
-        self.last_trade: dict[str, tuple] = {}
-        self.reconnects: dict[str, int] = {}
+log = logging.getLogger("collector.ws")
 
 
-def _book(raw, recv_ns):
-    return recv_ns, raw.get("T"), raw["u"], float(raw["b"]), float(raw["B"]), float(raw["a"]), float(raw["A"])
+class Stale(Exception):
+    """A subscribed stream stopped delivering although the socket is open."""
 
 
-def _trade(raw, recv_ns):
-    return (recv_ns, raw["T"], raw["E"], raw["a"], float(raw["p"]), float(raw["q"]),
-            raw["f"], raw["l"], bool(raw["m"]))
+async def run_connection(conn: Connection, writer: ParquetWriter, stats: Stats) -> None:
+    """Runs until cancelled. Every lifecycle event goes to the log and to meta/events."""
+    def event(kind: str, detail: str = "") -> None:
+        log.info("%s %s %s", conn.name, kind, detail)
+        writer.add("meta", "events", (time.time_ns(), conn.name, kind, detail[:200]))
+
+    failures, backoff = 0, config.BACKOFF_MIN
+    try:
+        while True:
+            try:
+                async with websockets.connect(conn.url(failures), open_timeout=10, ping_interval=20,
+                                              ping_timeout=20, max_queue=None) as ws:
+                    event("connected", conn.url(failures))
+                    failures, backoff = 0, config.BACKOFF_MIN
+                    await _consume(ws, conn, writer, stats)
+                    event("max_age_reconnect")
+            except Exception as e:  # drop, server close, DNS, handshake timeout, stale stream...
+                event("error", f"{type(e).__name__}: {e}")
+                failures += 1                   # next attempt rotates to the next URL
+            stats.reconnects[conn.name] += 1
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, config.BACKOFF_MAX)
+    except asyncio.CancelledError:
+        event("stopped")
+        raise
 
 
-async def run_connection(venue, url, streams, writer: ParquetWriter, state: State, stop: asyncio.Event):
-    name = f"{venue}:{'+'.join(streams)}"
-    full_url = f"{url}?streams=" + "/".join(f"{config.SYMBOL}@{s}" for s in streams)
-    keys = {f"{venue}/{s}": s for s in streams}
-    for k in keys:
-        state.count.setdefault(k, 0)
-        state.last_seen[k] = time.monotonic()
-    state.reconnects.setdefault(name, 0)
-    backoff, use_mirror = config.BACKOFF_MIN, False
-
-    def log_event(event, detail=""):
-        writer.add("meta", "events", (time.time_ns(), name, event, detail))
-
-    while not stop.is_set():
-        target = full_url.replace(url, config.SPOT_MIRROR) if (use_mirror and venue == "spot") else full_url
+async def _consume(ws, conn: Connection, writer: ParquetWriter, stats: Stats) -> None:
+    """Read until the connection is old enough to renew; raise on silence or a stale stream."""
+    born = time.monotonic()
+    seen = dict.fromkeys(conn.streams, born)
+    bad = 0
+    while time.monotonic() - born < config.MAX_CONN_AGE_S:
         try:
-            async with websockets.connect(target, open_timeout=10, ping_interval=20,
-                                          ping_timeout=20, max_queue=None) as ws:
-                log_event("connected", target)
-                backoff = config.BACKOFF_MIN
-                now = time.monotonic()
-                for k in keys:
-                    state.last_seen[k] = now
-                born = now
-                recv_task = asyncio.ensure_future(ws.recv())
-                try:
-                    while not stop.is_set():
-                        done, _ = await asyncio.wait({recv_task}, timeout=5)
-                        now = time.monotonic()
-                        if done:
-                            msg = recv_task.result()
-                            recv_ns = time.time_ns()          # stamp immediately on receipt
-                            recv_task = asyncio.ensure_future(ws.recv())
-                            _handle(msg, recv_ns, venue, keys, writer, state, now)
-                        stale = [k for k in keys if now - state.last_seen[k] > config.STALE_SECONDS]
-                        if stale:
-                            log_event("stale", ",".join(stale)); break
-                        if now - born > config.MAX_CONN_AGE_S:
-                            log_event("max_age_reconnect"); break
-                finally:
-                    recv_task.cancel()
-                log_event("disconnected", "stop" if stop.is_set() else "reconnecting")
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:  # network drop, server close, DNS, handshake...
-            log_event("error", repr(e)[:200])
-            use_mirror = not use_mirror  # alternate hosts on repeated spot failure
-        if stop.is_set():
-            break
-        state.reconnects[name] += 1
-        await asyncio.sleep(backoff)
-        backoff = min(backoff * 2, config.BACKOFF_MAX)
-
-
-def _handle(msg, recv_ns, venue, keys, writer, state, now):
-    d = json.loads(msg)
-    stream = d.get("stream", "").split("@", 1)[-1]
-    raw = d["data"]
-    key = f"{venue}/{stream}"
-    if key not in keys:
-        return
-    if stream == "bookTicker":
-        row = _book(raw, recv_ns)
-        state.top[venue] = row[3:7]
-    else:
-        row = _trade(raw, recv_ns)
-        state.last_trade[venue] = (row[4], row[5], row[8])
-    writer.add(venue, stream, row)
-    state.count[key] += 1
-    state.last_seen[key] = now
+            msg = await asyncio.wait_for(ws.recv(), config.STALE_SECONDS)  # whole socket silent
+        except TimeoutError:
+            raise Stale("no message on any stream") from None
+        recv_ns = time.time_ns()               # stamped immediately on receipt
+        try:
+            stream, row = parse(msg, recv_ns)
+        except (KeyError, ValueError, TypeError) as e:
+            bad += 1
+            if bad <= 3:
+                log.warning("%s unparseable message (%r): %.120s", conn.name, e, msg)
+            continue
+        now = time.monotonic()
+        seen[stream] = now
+        writer.add(conn.venue, stream, row)
+        stats.on_row(conn.venue, stream, row)
+        for s, t in seen.items():              # one stream silent while another flows
+            if now - t > config.STALE_SECONDS:
+                raise Stale(f"{s} silent for {now - t:.0f}s")
