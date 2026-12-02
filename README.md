@@ -1,7 +1,7 @@
 # Raven BTC short-horizon challenge
 
-**Name:** Preslav Georgiev
-**Email:** preslavggeorgiev@gmail.com
+**Name:** Preslav Georgiev__
+**Email:** preslavggeorgiev@gmail.com__
 **CV:** [Preslav_Georgiev_CV.pdf](https://github.com/user-attachments/files/35737048/Preslav_Georgiev_CV.pdf)
 
 ## Run the collector
