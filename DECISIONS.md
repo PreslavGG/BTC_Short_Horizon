@@ -1,0 +1,30 @@
+# DECISIONS
+
+## 1. Research question (written 2026-12-01, before any modelling)
+**Does a move up or down over the last h seconds predict that the next h-second move goes the same way (momentum), at h = 5 s and 30 s?**
+
+- Formalisation: r(t) = 1e4·ln(m(t)/m(t−h)) (trailing, known at t); y(t) = 1e4·ln(m(t+h)/m(t)). Test whether sign(r) predicts sign(y), and whether r predicts y linearly (IC, R² vs zero), for |r| and |y| above a threshold θ.
+  Using the *future* move to predict the one after it would break the information boundary (§3.3), so only the trailing move is a feature.
+- Mechanism for momentum: order-flow sign persistence and metaorder splitting. Mechanism for reversal: bid-ask bounce and liquidity providers re-quoting after a move.
+- **What I believe:** weak reversal at 5 s (bounce), weak or zero momentum at 30 s.
+- **What would refute the momentum hypothesis:** conditional hit rate P(sign(y)=sign(r) | |r|>θ, y≠0) whose block-bootstrap 95% CI includes 50%, or a negative IC, stable across days.
+- Handling of overlapping labels (§3.4): headline CIs from block bootstrap with block length ≥ 2h, plus a non-overlapping stride-h check.
+- Zero labels: report P(y=0) per day and the hit rate separately from the zero mass.
+
+## 2. Collector design (2026-12-01)
+- Venue: Binance spot + USD-M perp, bookTicker + aggTrade. Stored as Parquet, partitioned by venue/stream/date/hour, with local receive time (ns) on every row.
+- **Dead end found on day one:** the legacy futures URL `wss://fstream.binance.com/stream` accepts an `aggTrade` subscription but delivers nothing, with no error. Futures is now split into `/public` (bookTicker) and `/market` (aggTrade). The perp therefore uses two connections. Confirmed by message counts.
+- Reconnect: exponential backoff (1–30 s), a per-stream staleness watchdog (30 s), a proactive reconnect at 23 h and a spot mirror fallback. Every connect/disconnect/stale event is logged to `meta/events` for gap accounting.
+- Writes are atomic (tmp file, then rename), flushed every 30 s and on SIGINT/SIGTERM.
+- Rejected for now: depth@100ms book (SHOULD, not MUST). Adds sequence-gap resync complexity, so I chose to cut it and say so.
+- Open item: median (recv − exchange) latency ~240 ms (perp aggTrade) and ~565 ms (perp bookTicker) in the first test. This could be laptop clock skew (to check against NTP) or real network delay. It matters because 50 ms is 1% of the 5 s horizon. The grid uses receive time only, so it does not break the boundary, but it will be quantified in the data-quality report.
+
+## 3. Research pipeline (2026-12-01)
+- **Grid:** 1 s clock grid on local receive time; price = last spot BBO with `recv_ns <= t`. Labels exactly as specified (1e4·ln m(t+h)/m(t), h = 5, 30).
+- **Gap handling:** a grid point is kept only if every second in [t−30, t+h] has a spot quote ≤ 2 s old. On the archived test capture 6,593 of 9,008 grid points fall in gaps and are dropped. This is quantified, not hidden.
+- **Features (all ≤ t):** trailing returns r1/r5/r30; queue imbalance; weighted-mid deviation; spread; signed trade flow 5/30 s; 30 s realised vol; perp 5 s return; perp–spot basis. The scaler is fitted inside each CV fold.
+- **Validation:** walk-forward in 5 contiguous time blocks, with rows purged if their label window reaches into the test block. This addresses overlapping labels (§3.4). CIs come from a moving-block bootstrap (block 3h).
+- **Two models per horizon:** `question` (r1, r5, r30 only, the research question) and `baseline` (all features, ridge α=100). Ridge is kept as the yardstick.
+- **Holdout:** frozen by timestamp (`research/holdout.json`, `python -m research.freeze`), fixed once, with `dev_only` dropping rows within 30 s of the boundary. `holdout_slice` refuses to run twice. The live capture is not modelled until the boundary is frozen. The pipeline was developed and tested on the archived capture only (`--test-data`).
+- **Leak check on the test capture:** baseline 5 s IC was 0.21, above the brief's 0.1 alert level. Queue imbalance drives it (univariate IC 0.28). Delaying all features by 1 s drops the IC to 0.05, and a deliberate future-feature placebo gives 0.996, so the boundary holds. I read the effect as real but very short-lived (it is a latency question), on only ~40 min of data. To be re-examined on the full data.
+- **Honesty note:** I ran the model on the test capture *before* committing the research question. The test data is separate from the live capture, so the live holdout was not touched. The git history will show nothing committed yet.
