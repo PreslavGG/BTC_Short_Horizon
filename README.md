@@ -1,7 +1,8 @@
 # Raven BTC short-horizon challenge
 
-**Name:** _<your full name>_  
-**Email:** _<your email>_
+**Name:** Preslav Georgiev
+**Email:** preslavggeorgiev@gmail.com
+**CV:** [Preslav_Georgiev_CV.pdf](https://github.com/user-attachments/files/35737048/Preslav_Georgiev_CV.pdf)
 
 ## Run the collector
 ```bash
