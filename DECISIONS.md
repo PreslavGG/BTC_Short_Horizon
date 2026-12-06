@@ -38,3 +38,11 @@ Done while the capture was running: tested beside the live process in a scratch 
 - **Tests (9):** parsing, hour partitioning, write-failure retry, compaction, URL rotation, reconnect after a server-side drop, and stale-stream detection (both against a local websocket server).
 - **Wedge watchdog** raised from 120 s to 180 s so a short network blip does not trigger a restart.
 - Rejected: moving to Rust or C++ (the bottleneck is the network, not the code), and a separate process for parsing (single-event-loop cost is about 1 ms per second of data).
+
+## 5. Capture end and holdout freeze (2026-12-06, 16:40 UTC)
+- **Usable data on 6 Dec 16:19 UTC:** 66.8 h on spot (68.4 h covered, 131 segments), below the 72 h the brief asks for. Cause: lid closed, battery, internet drops, and an 18 h hole on 5-6 Dec (spot silent from 22:00 UTC; the Mac was asleep or offline while the supervisor kept restarting the collector).
+- **Planned end 2026-12-06 23:30 UTC**, chosen to reach about 72+ usable hours before the 7 Dec 12:00 UTC deadline. Boundary frozen in `research/holdout.json`: t0 2026-12-01 17:53:27, boundary **2026-12-05 22:22:41 UTC** (80% of the planned window).
+- **Consequence:** the 18 h hole falls inside the holdout, so the holdout holds only about 7 usable hours (about 25,000 labelled seconds at best). Its confidence intervals will be wide and I will say so next to the result.
+- **No peeking:** the end time and the boundary came from timestamps and row counts only. I had not looked at prices, returns or any model output on the live capture. All development data sits before the boundary, and `dev_only` also drops rows within 30 s of it.
+- **If the capture ends earlier or later than planned**, the boundary stays as frozen and the README will state the real end time.
+- **Memory:** the raw capture (4.7 GB, 240 M perp rows) does not fit in 8 GB of RAM. The loader now keeps the last quote in each one-second bucket, which is exactly what the grid reads. Checked on the sample: the dataset is identical to the one from the full data.

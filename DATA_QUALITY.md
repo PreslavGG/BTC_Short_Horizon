@@ -25,6 +25,35 @@ Lid closed for university and lunch, so the Mac slept. About 91 min of data lost
 - Grid points inside these gaps are dropped by the 2 s stale-quote rule.
 - The tables above predate this outage (as of 10:13 UTC) and are not updated.
 
+## Outage 3: network drop (2026-12-02, 17:29:26-17:31:57 UTC)
+About 2.5 min lost on both venues at the same instant, so the cause is local (network or laptop), not Binance.
+- Spot: no quotes 17:29:26-17:30:57 (92 s), 2 s of data, then none 17:30:59-17:31:57 (58 s).
+- Perp: no quotes 17:29:26-17:31:33 (127 s).
+- All streams went stale, DNS failed (`gaierror`) on reconnect, and the collector reconnected by itself. No restart needed.
+- Grid points inside the gaps are dropped by the 2 s stale-quote rule.
+
+## Outages 4+: laptop moved, lid closed, battery, internet (2026-12-02 18:05 to 2026-12-03 20:43 UTC)
+Gaps over 1 min on spot (perp matches within seconds). Causes are the user's account (moving the laptop, lid closed, internet stopping) plus one flat battery. Collector and `run.sh` recovered each time without manual action, except where noted.
+
+| Start (UTC) | Length | Cause |
+|---|---|---|
+| 02 Dec 18:05 | 3.5 min | network change |
+| 02 Dec 18:08 | 46.3 min | lid closed, Mac asleep (supervisor restarted collector on wake, rc=3) |
+| 02 Dec 19:37 | 1.7 min | VPN connect (also 3 s reconnect at 19:05) |
+| 02 Dec 21:52 | 58.3 min | battery died (supervisor restarted collector on boot) |
+| 03 Dec 09:08 | 33.8 min | internet down (DNS errors) |
+| 03 Dec 09:43 | 6.0 min | internet down |
+| 03 Dec 12:34 | 2.1 min | internet |
+| 03 Dec 12:36 | 3.0 min | internet |
+| 03 Dec 15:16 | 2.8 min | internet |
+| 03 Dec 17:51 | 10.9 min | laptop moved or internet |
+| 03 Dec 20:01 | 5.8 min | laptop moved or internet |
+| 03 Dec 20:28 | 14.9 min | laptop moved or internet |
+
+- As of 03 Dec 21:29 UTC: span 51.6 h, 9.7% lost (about 46.6 h usable), 84 gaps over 5 s on spot, 96 on perp.
+- A short stretch of data between adjacent gaps comes from brief reconnects.
+- Grid points inside gaps are dropped by the 2 s stale-quote rule. No data is filled in.
+
 ## Collector swap (2026-12-02, 12:30:44-12:30:57 UTC)
 13 s gap while the refactored collector replaced the old one (graceful stop, immediate restart). Both versions produce identical schemas, and rows overlap one-to-one in a 45 s side-by-side test.
 
