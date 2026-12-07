@@ -76,4 +76,31 @@ How to read it:
 ## Notebook and sample data
 `research/notebook.ipynb` is the narrative (problem, data, gap handling, research question, development results, leak diagnostics). It runs from a fresh clone: without `data/` it uses `sample_data/` (20 minutes, 12 MB, cut with `python -m research.make_sample`). Until the holdout boundary is frozen it runs in demo mode and says so; demo numbers show that the pipeline works, they are not findings.
 
-_Headline results, the "another week" and "what I'd change" sections: TODO once the holdout is evaluated._
+## Results
+
+**Data:** capture 2026-12-01 17:53 UTC to 2026-12-07 about 11:50 UTC. About 67 h of clean labelled data before the frozen boundary (2026-12-05 22:22:41 UTC, `research/holdout.json`, committed before any modelling), then the holdout. Laptop sleep, lid closes, a flat battery and internet drops lost about 30% of the window, including an 18 h hole on 5-6 Dec that lies inside the holdout (see DATA_QUALITY.md and DECISIONS.md #5). The holdout is therefore much smaller than 20% of usable data.
+
+**Research question** (does a move over the last 5 or 30 s predict that the next move has the same direction?), development data, purged walk-forward CV, 95% moving-block bootstrap CIs:
+
+| Horizon | Model | IC | Direction accuracy | R² vs zero |
+|---|---|---|---|---|
+| 5 s | trailing moves only | 0.016 (0.001, 0.029) | 51.2% | -0.003 |
+| 5 s | full baseline (11 features) | 0.100 (0.090, 0.111) | 56.4% | +0.010 |
+| 30 s | trailing moves only | 0.024 (-0.013, 0.061) | 50.7% | -0.001 |
+| 30 s | full baseline | 0.060 (0.018, 0.103) | 51.7% | +0.002 |
+
+- At 5 s the next move continues in the same direction 57-58% of the time after small moves (under about 2 bp), with CIs above 50%, and about 49% after large moves (over 4.4 bp). At 30 s every bucket is about 50% and every CI includes 50%.
+- My pre-registered belief (DECISIONS.md #1) was weak reversal at 5 s. The data show weak continuation after small moves instead, so the belief was wrong in direction.
+- The baseline's 5 s IC of 0.10 comes almost entirely from queue imbalance (univariate IC 0.098). It decays within about a second (IC 0.026 with features 1 s stale), a deliberate future-feature placebo scores 1.00, and the 5 s IC is stable across days (0.098, 0.105, 0.097). It is a real but very fast effect and is not shown to be tradable: costs and latency were not tested. The 30 s result is inconsistent across days and I do not claim it.
+
+**Holdout (evaluated once, last substantive commit):** see `reports/final/results.json`. Its confidence intervals are wide because of the small size.
+
+## What I would do with another week
+- Run the capture on a machine that cannot sleep (the gaps, not the model, limited this project).
+- Cost and latency test: break-even spread and a replay with realistic delay on the queue-imbalance signal.
+- Multi-level order-book features (depth stream) instead of top-of-book only.
+- Per-day and per-volatility-regime stability on a longer sample.
+
+## What I would change
+- Make the collector refuse to run without sleep prevention and alert on stalls.
+- Freeze the boundary earlier and as a fixed calendar time, not from a planned end that the outages then moved.
