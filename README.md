@@ -89,6 +89,11 @@ How to read it:
 | 30 s | trailing moves only | 0.024 (-0.013, 0.061) | 50.7% | -0.001 |
 | 30 s | full baseline | 0.060 (0.018, 0.103) | 51.7% | +0.002 |
 
+
+![5 s direction persistence](reports/dev/hit_rate_h5.png)
+![30 s direction persistence](reports/dev/hit_rate_h30.png)
+![zero-label share by day](reports/dev/zero_share_by_day.png)
+
 - At 5 s the next move continues in the same direction 57-58% of the time after small moves (under about 2 bp), with CIs above 50%, and about 49% after large moves (over 4.4 bp). At 30 s every bucket is about 50% and every CI includes 50%.
 - My pre-registered belief (DECISIONS.md #1) was weak reversal at 5 s. The data show weak continuation after small moves instead, so the belief was wrong in direction.
 - The baseline's 5 s IC of 0.10 comes almost entirely from queue imbalance (univariate IC 0.098). It decays within about a second (IC 0.026 with features 1 s stale), a deliberate future-feature placebo scores 1.00, and the 5 s IC is stable across days (0.098, 0.105, 0.097). It is a real but very fast effect and is not shown to be tradable: costs and latency were not tested. The 30 s result is inconsistent across days and I do not claim it.
