@@ -93,7 +93,16 @@ How to read it:
 - My pre-registered belief (DECISIONS.md #1) was weak reversal at 5 s. The data show weak continuation after small moves instead, so the belief was wrong in direction.
 - The baseline's 5 s IC of 0.10 comes almost entirely from queue imbalance (univariate IC 0.098). It decays within about a second (IC 0.026 with features 1 s stale), a deliberate future-feature placebo scores 1.00, and the 5 s IC is stable across days (0.098, 0.105, 0.097). It is a real but very fast effect and is not shown to be tradable: costs and latency were not tested. The 30 s result is inconsistent across days and I do not claim it.
 
-**Holdout (evaluated once, last substantive commit):** see `reports/final/results.json`. Its confidence intervals are wide because of the small size.
+**Holdout (evaluated once, `python -m research.final`, ridge fitted on all development data; results in `reports/final/results.json`):** 2026-12-05 22:22 to 2026-12-07 11:52 UTC, but only 30,973 labelled seconds at 5 s (about 8.6 h) and 29,998 at 30 s survived the gap rule, because of the 18 h outage inside it.
+
+| Horizon | Model | IC | Direction accuracy | R² vs zero |
+|---|---|---|---|---|
+| 5 s | trailing moves only | 0.037 (0.008, 0.069) | 50.9% | +0.001 |
+| 5 s | full baseline | 0.139 (0.122, 0.157) | 58.6% | +0.019 |
+| 30 s | trailing moves only | 0.012 (-0.066, 0.066) | 49.0% | -0.001 |
+| 30 s | full baseline | 0.052 (0.004, 0.089) | 52.3% | +0.002 |
+
+The development findings held out of sample: the 5 s baseline IC (0.139) is above the development value (0.100), driven by the same queue-imbalance effect, and the trailing-moves-only question stays near zero at both horizons (CI includes 0 at 30 s). The holdout is one 8.6 h stretch of a single regime, so the higher IC may simply reflect that period, and the CIs are wide. I did not iterate on the holdout after seeing it.
 
 ## What I would do with another week
 - Run the capture on a machine that cannot sleep (the gaps, not the model, limited this project).
